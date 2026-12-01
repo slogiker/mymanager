@@ -246,7 +246,7 @@ export function HomelabBoard({
                         boardCols={boardCols}
                         vpnConnected={vpnConnected}
                         onVpnLockedClick={handleVpnLockedClick}
-                        isOwner={Boolean(user)}
+                        isOwner={user?.role === 'owner'}
                         onRename={(old) => setRenameModal({ open: true, oldName: old, newName: old })}
                         onAddService={(c) => openNew(c)}
                         onEditService={openEdit}

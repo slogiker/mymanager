@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { singleFlight } from './reliability';
 import { api } from '../../lib/api';
 import {
   SystemStats,
@@ -24,6 +25,14 @@ export function useDashboardData() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get('tab') || 'board';
 
+  const requests = useRef(new Map<string, () => Promise<any>>());
+  const get = <T,>(path: string): Promise<T> => {
+    if (!requests.current.has(path)) requests.current.set(path, singleFlight(() => api.get(path)));
+    return requests.current.get(path)!() as Promise<T>;
+  };
+  const [layoutError, setLayoutError] = useState<string | null>(null);
+  const layoutQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingLayouts = useRef(0);
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [nodes, setNodes] = useState<ServerNode[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -51,13 +60,14 @@ export function useDashboardData() {
 
   const loadAll = () => {
     // Load VPN / LAN network connectivity status
-    api.get<{ connected: boolean; ip: string; isVpn?: boolean; isLan?: boolean }>('/vpn-status')
+    get<{ connected: boolean; ip: string; isVpn?: boolean; isLan?: boolean }>('/vpn-status')
       .then(res => setVpnStatus(res))
-      .catch(() => setVpnStatus({ connected: false, ip: '' }));
+      .catch(() => setVpnStatus(null));
 
     // Load services from /services/mine
-    api.get<Service[]>('/services/mine')
+    get<Service[]>('/services/mine')
       .then(res => {
+        if (pendingLayouts.current) return;
         setServices(current => {
           return res.map(newS => {
             const existing = current.find(c => c.id === newS.id);
@@ -67,14 +77,14 @@ export function useDashboardData() {
           });
         });
         const statRequests: Promise<any>[] = [
-          api.get<any>('/qbittorrent/stats').catch(() => null),
-          api.get<any>('/jellyfin/stats').catch(() => null),
-          api.get<any>('/jellyseerr/stats').catch(() => null),
+          get<any>('/qbittorrent/stats').catch(() => null),
+          get<any>('/jellyfin/stats').catch(() => null),
+          get<any>('/jellyseerr/stats').catch(() => null),
         ];
 
         if (user?.role === 'owner') {
-          statRequests.push(api.get<any>('/admin/wireguard/status').catch(() => null));
-          statRequests.push(api.get<any>('/admin/pihole/stats').catch(() => null));
+          statRequests.push(get<any>('/admin/wireguard/status').catch(() => null));
+          statRequests.push(get<any>('/admin/pihole/stats').catch(() => null));
         }
 
         Promise.allSettled(statRequests).then((results) => {
@@ -84,11 +94,11 @@ export function useDashboardData() {
           const wgRes = results[3]?.status === 'fulfilled' ? results[3].value : null;
           const piRes = results[4]?.status === 'fulfilled' ? results[4].value : null;
 
-          if (qRes) setQbitStats(qRes);
-          if (jRes) setJellyfinStats(jRes);
-          if (sRes) setJellyseerrStats(sRes);
-          if (wgRes) setWgStats(wgRes);
-          if (piRes) setPiholeStats(piRes);
+          setQbitStats(qRes);
+          setJellyfinStats(jRes);
+          setJellyseerrStats(sRes);
+          setWgStats(wgRes);
+          setPiholeStats(piRes);
 
           const qbit = qRes?.online ? qRes : null;
           const jellyfin = jRes?.online ? jRes : null;
@@ -144,7 +154,7 @@ export function useDashboardData() {
               }
             }
 
-            const nextStat = statText !== undefined ? statText : s.liveStat;
+            const nextStat = statText;
             const nextTelemetry = telemetryType || s.telemetryType;
             if (s.liveStat === nextStat && s.telemetryType === nextTelemetry) {
               return s;
@@ -157,40 +167,24 @@ export function useDashboardData() {
           }));
         });
       })
-      .catch(() => {});
-
-    // Load nodes telemetry
-    api.get<ServerNode[]>('/system/nodes')
-      .then(res => {
-        setNodes(res);
-      })
-      .catch(() => {})
-      .finally(() => setLoadingNodes(false));
+      .catch(() => { setServices(current => current.map(s => ({ ...s, status: 'unknown', liveStat: undefined }))); });
 
     // Load speedtest latest
-    api.get<SpeedtestResult>('/speedtest/latest')
+    get<SpeedtestResult>('/speedtest/latest')
       .then(res => setSpeedtest(res))
       .catch(() => {});
 
-    // Load stats & unread (owner only)
     if (user?.role === 'owner') {
-      Promise.all([
-        api.get<SystemStats>('/system/stats').catch(() => null),
-        api.get<{ count: number }>('/messages/unread-count').catch(() => ({ count: 0 })),
-      ]).then(([s, u]) => {
-        if (s) setStats(s);
-        if (u) setUnread(u.count);
-      }).finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
+      get<{ count: number }>('/messages/unread-count')
+        .then(u => setUnread(u.count)).catch(() => {}).finally(() => setLoading(false));
+    } else setLoading(false);
   };
 
   const handleRunSpeedtest = async () => {
     setRunningSpeedtest(true);
     const pollTimer = setInterval(async () => {
       try {
-        const latest = await api.get<SpeedtestResult>('/speedtest/latest');
+        const latest = await get<SpeedtestResult>('/speedtest/latest');
         setSpeedtest(latest);
       } catch {}
     }, 800);
@@ -205,7 +199,7 @@ export function useDashboardData() {
       } catch {}
     } finally {
       clearInterval(pollTimer);
-      api.get<SpeedtestResult>('/speedtest/latest').then(setSpeedtest).catch(() => {});
+      get<SpeedtestResult>('/speedtest/latest').then(setSpeedtest).catch(() => {});
       setRunningSpeedtest(false);
     }
   };
@@ -217,16 +211,19 @@ export function useDashboardData() {
     loadAll();
 
     // Fast polling for cluster telemetry & network node metrics (every 2.5 seconds)
-    const telemetryInterval = setInterval(() => {
-      api.get<ServerNode[]>('/system/nodes')
+    const pollTelemetry = () => {
+      get<ServerNode[]>('/system/nodes')
         .then(res => setNodes(res))
-        .catch(() => {});
+        .catch(() => setNodes([]))
+        .finally(() => setLoadingNodes(false));
       if (user?.role === 'owner') {
-        api.get<SystemStats>('/system/stats')
+        get<SystemStats>('/system/stats')
           .then(res => { if (res) setStats(res); })
-          .catch(() => {});
+          .catch(() => setStats(null));
       }
-    }, 2500);
+    };
+    pollTelemetry();
+    const telemetryInterval = setInterval(pollTelemetry, 2500);
 
     // General dashboard refresh
     const interval = setInterval(loadAll, 6000);
@@ -235,7 +232,7 @@ export function useDashboardData() {
       clearInterval(telemetryInterval);
       clearInterval(interval);
     };
-  }, [user?.id]);
+  }, [user?.id, user?.role]);
 
   const selectTab = (nextTab: string) => {
     setSearchParams({ tab: nextTab });
@@ -247,6 +244,7 @@ export function useDashboardData() {
   ) => {
     if (!updates || updates.length === 0) return;
 
+    pendingLayouts.current++;
     setServices((prev) =>
       prev.map((s) => {
         const update = updates.find((u) => u.id === s.id);
@@ -263,6 +261,7 @@ export function useDashboardData() {
       })
     );
 
+    const save = async () => {
     try {
       await api.patch('/services/mine', {
         preferences: updates.map((u) => ({
@@ -275,8 +274,13 @@ export function useDashboardData() {
         })),
       });
     } catch (e) {
-      console.error('Failed to persist card layout', e);
+      setLayoutError('Layout could not be saved. Refresh the board to restore the saved layout.');
+    } finally {
+      pendingLayouts.current--;
     }
+    };
+    layoutQueue.current = layoutQueue.current.then(save, save);
+    await layoutQueue.current;
   };
 
   const handleMoveCardCategory = async (
@@ -284,7 +288,7 @@ export function useDashboardData() {
     fromCategory: string,
     toCategory: string
   ) => {
-    if (!toCategory || fromCategory === toCategory) return;
+    if (user?.role !== 'owner' || !toCategory || fromCategory === toCategory) return;
 
     setServices((prev) =>
       prev.map((s) => (s.id === serviceId ? { ...s, category: toCategory } : s))
@@ -294,11 +298,10 @@ export function useDashboardData() {
     if (currentService) {
       try {
         await api.put(`/services/${serviceId}`, {
-          ...currentService,
           category: toCategory,
         });
       } catch (e) {
-        console.error('Failed to move service category', e);
+        setLayoutError('Category move failed. Refresh the board to restore the saved layout.');
         loadAll();
       }
     }
@@ -306,6 +309,17 @@ export function useDashboardData() {
 
   return {
     user,
+    layoutError,
+    recoverLayout: async () => {
+      await layoutQueue.current;
+      try {
+        const saved = await get<Service[]>('/services/mine');
+        setServices(saved);
+        setLayoutError(null);
+      } catch {
+        setLayoutError('Could not reload the saved layout. Please try again.');
+      }
+    },
     tab,
     stats,
     nodes,

@@ -312,7 +312,7 @@ export function ServiceCardItem({
                     isOnline ? 'bg-emerald-400' : isOffline ? 'bg-rose-500' : 'bg-slate-500'
                   }`}
                 />
-                <span>{s.status || 'ping'}</span>
+                <span>{s.status || 'unknown'}</span>
               </div>
             </div>
 
@@ -415,7 +415,7 @@ export function ServiceCardItem({
                       isOnline ? 'bg-emerald-400 animate-pulse' : isOffline ? 'bg-rose-500' : 'bg-slate-500'
                     }`}
                   />
-                  <span>{s.status || 'ping'}</span>
+                  <span>{s.status || 'unknown'}</span>
                 </div>
 
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -482,7 +482,7 @@ export function ServiceCardItem({
           </div>
 
           <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-xs">
-            <span className="text-slate-400 font-mono text-[11px]">{s.liveStat || 'Operational'}</span>
+            <span className="text-slate-400 font-mono text-[11px]">{s.liveStat || s.status || 'unknown'}</span>
             <span className="text-[10px] text-slate-500 font-mono capitalize">{s.category || 'Services'}</span>
           </div>
         </div>
@@ -538,7 +538,7 @@ export function ServiceCardItem({
                   isOnline ? 'bg-emerald-400 animate-pulse' : isOffline ? 'bg-rose-500' : 'bg-slate-500'
                 }`}
               />
-              <span>{s.status || 'ping'}</span>
+              <span>{s.status || 'unknown'}</span>
             </div>
 
             <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
