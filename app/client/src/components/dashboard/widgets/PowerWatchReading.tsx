@@ -11,5 +11,7 @@ export function PowerWatchReading({ reading }: { reading?: PowerWatchTelemetry }
     {quality && <span> · {quality}</span>}
     {reading.ageSeconds !== null && <span> · {Math.round(reading.ageSeconds)}s old{!live ? ' (stale/offline)' : ''}</span>}
     {live && (reading.rxMbps !== null || reading.txMbps !== null) && <span> · RX {reading.rxMbps?.toFixed(1) ?? '—'} / TX {reading.txMbps?.toFixed(1) ?? '—'} Mbps</span>}
+    {live && reading.cpuBusyPct !== null && <span> · CPU {reading.cpuBusyPct.toFixed(1)}%</span>}
+    {reading.kwhToday !== null && <span> · {reading.kwhToday.toFixed(2)} kWh today{reading.estimated || reading.partial ? ' (est.)' : ''}</span>}
   </div>;
 }

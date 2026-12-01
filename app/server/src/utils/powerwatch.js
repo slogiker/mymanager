@@ -75,6 +75,7 @@ async function getSummary() {
       }
       const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (!Array.isArray(value?.machines)) return null;
+      value.machines = value.machines.filter(m => m && typeof m === 'object');
       cache = { url: configured, value, fetchedAt: Date.now(), until: Date.now() + 5000 };
       return value;
     } catch { return null; }

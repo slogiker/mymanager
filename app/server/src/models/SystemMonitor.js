@@ -242,7 +242,7 @@ class SystemMonitor {
     });
   }
 
-  async fetchCM5Stats() {
+  async fetchCM4Stats() {
     const fs = require('fs');
     const { Client } = require('ssh2');
     const host = process.env.WG_SSH_HOST;
@@ -280,31 +280,21 @@ class SystemMonitor {
             try { conn.end(); } catch {}
             try {
               const lines = out.trim().split('\n');
-              const loadParts = lines[0].trim().split(/\s+/);
-              const cpuLoad = loadParts[0] ? (parseFloat(loadParts[0]) * 25).toFixed(1) : '1.2';
-
               const memLine = lines.find(l => l.startsWith('Mem:')) || '';
               const memParts = memLine.trim().split(/\s+/);
-              const totalMb = parseInt(memParts[1], 10) || 7808;
-              const usedMb = parseInt(memParts[2], 10) || 323;
-              const memPercent = Math.round((usedMb / totalMb) * 100);
+              const totalMb = Number.parseInt(memParts[1], 10);
+              const usedMb = Number.parseInt(memParts[2], 10);
 
               const tempRaw = parseInt(lines[lines.length - 2], 10);
-              const temp = tempRaw && tempRaw > 1000 ? `${(tempRaw / 1000).toFixed(1)}°C` : '44.3°C';
+              const temp = Number.isFinite(tempRaw) && tempRaw > 1000 ? `${(tempRaw / 1000).toFixed(1)}°C` : undefined;
 
               resolve({
-                cpu: {
-                  model: 'Compute Module 5 (4 Cores)',
-                  cores: 4,
-                  load: cpuLoad,
-                  speedMain: '2.4 GHz',
-                },
-                memory: {
+                memory: totalMb > 0 && usedMb >= 0 && usedMb <= totalMb ? {
                   total: `${(totalMb / 1024).toFixed(1)} GB`,
                   used: `${usedMb} MB`,
                   free: `${totalMb - usedMb} MB`,
-                  percent: memPercent,
-                },
+                  percent: Math.round((usedMb / totalMb) * 100),
+                } : undefined,
                 temperature: temp,
               });
             } catch {
@@ -402,34 +392,23 @@ class SystemMonitor {
       node136.latency = probe.latency;
     }
 
-    // Node 3: 192.168.1.112 (Compute Module 5)
+    // Node 3: 192.168.1.112 (Compute Module 4)
     const probe112 = await this.probeTcp('192.168.1.112', 80);
-    let cm5Stats = null;
+    let cm4Stats = null;
     try {
-      cm5Stats = await this.fetchCM5Stats();
+      cm4Stats = await this.fetchCM4Stats();
     } catch {}
 
     const node112 = {
       id: '192.168.1.112',
-      name: 'Compute Module 5',
+      name: 'Compute Module 4',
       ip: '192.168.1.112',
-      role: 'Compute Node / BCM2712',
+      role: 'Compute Node',
       status: probe112.status,
       latency: probe112.latency,
       ports: ['HTTP (80)', 'SSH (22)', 'DNS (53)'],
-      cpu: cm5Stats?.cpu || {
-        model: 'Compute Module 5 (4 Cores)',
-        cores: 4,
-        load: '1.2',
-        speedMain: '2.4 GHz',
-      },
-      memory: cm5Stats?.memory || {
-        total: '7.8 GB',
-        used: '323 MB',
-        free: '7.5 GB',
-        percent: 4,
-      },
-      temperature: cm5Stats?.temperature || '44.3°C',
+      memory: cm4Stats?.memory,
+      temperature: cm4Stats?.temperature,
     };
 
     // Node 4: 192.168.1.41 (Storage / Nextcloud Node)
