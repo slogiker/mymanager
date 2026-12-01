@@ -51,6 +51,8 @@ const ADMIN_VIEWS = [
 export default function DashboardPage() {
   const {
     user,
+    layoutError,
+    recoverLayout,
     tab,
     stats,
     nodes,
@@ -227,6 +229,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {layoutError && <div role="alert" className="mb-4 rounded-xl border border-amber-500/40 p-3 text-amber-300">{layoutError} <button type="button" className="underline" onClick={recoverLayout}>Refresh board</button></div>}
         <Suspense fallback={<div className="p-12 text-center text-slate-500 flex items-center justify-center gap-3"><div className="w-5 h-5 border-2 border-slate-700 border-t-red-500 rounded-full animate-spin" /><span>Loading view...</span></div>}>
           {/* Board View */}
           {tab === 'board' && (
@@ -244,7 +247,7 @@ export default function DashboardPage() {
               onRunSpeedtest={handleRunSpeedtest}
               isRunningSpeedtest={runningSpeedtest}
               onUpdateCardLayout={handleUpdateCardLayout}
-              onMoveCardCategory={handleMoveCardCategory}
+              onMoveCardCategory={user?.role === 'owner' ? handleMoveCardCategory : undefined}
               onOpenInspector={(type) => setActiveInspector(type)}
               onRefresh={loadAll}
             />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Server, HardDrive, Cpu, Thermometer, Fan, Sparkles } from 'lucide-react';
 import { ServerNode } from '../../../types';
+import { PowerWatchReading } from './PowerWatchReading';
 
 export interface ServerNodeWidgetProps {
   node: ServerNode;
@@ -97,6 +98,7 @@ export function ServerNodeWidget({
           </div>
         </div>
 
+        <PowerWatchReading reading={node.powerwatch} />
         <div className="flex items-center justify-between text-[10px] font-mono">
           <span className="text-slate-500">{node.ip}</span>
           <span className="text-slate-300 font-bold truncate">
@@ -175,6 +177,7 @@ export function ServerNodeWidget({
           </div>
         </div>
 
+        <PowerWatchReading reading={node.powerwatch} />
         {/* Multi-gauge grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 flex-1 items-center">
           {showCpu && (
@@ -315,6 +318,7 @@ export function ServerNodeWidget({
           </div>
         </div>
 
+        <PowerWatchReading reading={node.powerwatch} />
         {/* Middle gauges */}
         <div className="space-y-1.5 flex-1 justify-center flex flex-col">
           {showCpu && (
@@ -420,6 +424,7 @@ export function ServerNodeWidget({
         </div>
       </div>
 
+      <PowerWatchReading reading={node.powerwatch} />
       <div className="pt-1 border-t border-slate-800/40 flex items-center justify-between text-[10px] font-mono">
         <div className="flex items-center gap-2 text-slate-300 truncate">
           {showCpu && cpuUsage !== null && (

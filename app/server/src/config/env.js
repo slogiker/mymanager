@@ -52,6 +52,7 @@ const envSchema = z.object({
 
   // Hardware & System Telemetry
   PIRONMAN_API_URL: z.string().optional(),
+  POWERWATCH_URL: z.string().optional(),
   MEDIA_POOL_TOTAL: z.string().optional(),
   MEDIA_POOL_FREE: z.string().optional(),
   MEDIA_POOL_USED: z.string().optional(),

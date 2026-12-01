@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ServerNode, SpeedtestResult } from '../../../types';
 import { ServerGaugesModal } from './ServerGaugesModal';
+import { PowerWatchReading } from './PowerWatchReading';
 
 export interface MultiServerNodesWidgetProps {
   nodes: ServerNode[];
@@ -215,6 +216,7 @@ export function MultiServerNodesWidget({
             )}
           </div>
 
+          {nodes.filter(node => node.powerwatch).map(node => <div key={node.id}><span>{node.name} </span><PowerWatchReading reading={node.powerwatch} /></div>)}
           {/* Right side speeds */}
           <div className="flex items-center gap-3 text-[11px] font-mono text-slate-400">
             {nasNode?.network && (
@@ -281,6 +283,7 @@ export function MultiServerNodesWidget({
                 {node.ip} · {node.role}
               </p>
 
+              <PowerWatchReading reading={node.powerwatch} />
               {hasMetrics ? (
                 <div className={`grid ${(!showCpu && !showRam && !showFan && !showTemp) ? 'grid-cols-2' : 'grid-cols-3'} gap-2 pt-2 border-t border-slate-800/80 text-[10px] font-mono`}>
                   {showCpu ? (
