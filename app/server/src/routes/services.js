@@ -5,25 +5,25 @@ const db = require('../models/db');
 const { verifyToken } = require('../middleware/auth');
 const { requireOwner } = require('../middleware/owner');
 const { assertProbeUrl } = require('../utils/netGuard');
+const { canViewService } = require('../utils/serviceAccess');
+const { createServiceHealth } = require('../utils/serviceHealth');
 
 const router = express.Router();
 
-function checkStatus(url) {
-  return new Promise((resolve) => {
-    if (!url || url === '#' || !url.startsWith('http')) return resolve('unknown');
-    const mod = url.startsWith('https') ? https : http;
-    const req = mod.get(url, { timeout: 2000 }, (res) => {
-      resolve(res.statusCode < 400 ? 'online' : 'error');
-      res.resume();
-    });
-    req.on('error', () => resolve('offline'));
-    req.on('timeout', () => { req.destroy(); resolve('timeout'); });
-  });
+const health = createServiceHealth();
+
+function visibleRows(rows, user) {
+  const rules = new Map(db.prepare('SELECT service_id, allowed FROM service_permissions WHERE user_id = ?').all(user.id).map(rule => [rule.service_id, rule.allowed]));
+  return rows.filter(row => canViewService(row, user, rules.get(row.id)));
+}
+
+function withHealth(row) {
+  const { status, lastChecked } = health.get(row.url);
+  return { ...row, is_private: row.is_private === 1, requires_vpn: row.requires_vpn === 1, status, lastChecked };
 }
 
 router.get('/mine', verifyToken, async (req, res) => {
   const userId = req.user.id;
-  const isOwner = req.user.role === 'owner';
 
   const rows = db.prepare(`
     SELECT s.*,
@@ -37,40 +37,21 @@ router.get('/mine', verifyToken, async (req, res) => {
     ORDER BY s.display_order ASC
   `).all(userId);
 
-  let allowedRows = rows;
-  if (!isOwner) {
-    allowedRows = rows.filter(s => {
-      if (s.is_private === 1) return false;
-      const title = (s.title || '').toLowerCase();
-      const cat = (s.category || '').toLowerCase();
-      return (
-        title.includes('jellyfin') ||
-        title.includes('jellyseerr') ||
-        title.includes('nextcloud') ||
-        title.includes('nas') ||
-        cat === 'media' ||
-        cat === 'request' ||
-        cat === 'requests' ||
-        cat === 'nas'
-      );
-    });
-  }
-
-  const withStatus = await Promise.all(allowedRows.map(async s => ({
-    ...s,
-    is_private: s.is_private === 1,
-    requires_vpn: s.requires_vpn === 1,
-    enabled: s.enabled === 1,
-    status: await checkStatus(s.url),
-  })));
-
-  res.json(withStatus);
+  const allowedRows = visibleRows(rows, req.user);
+  res.json(allowedRows.map(s => ({ ...withHealth(s), enabled: s.enabled === 1 })));
 });
 
 router.patch('/mine', verifyToken, (req, res) => {
   const userId = req.user.id;
   const prefs = Array.isArray(req.body) ? req.body : req.body.preferences;
   const layoutPrefs = req.body.layoutPrefs || req.body.userPreferences;
+
+  if (Array.isArray(prefs)) {
+    const visible = new Set(visibleRows(db.prepare('SELECT * FROM services').all(), req.user).map(s => s.id));
+    if (prefs.some(item => item.service_id && !visible.has(Number(item.service_id)))) {
+      return res.status(403).json({ error: 'Service unavailable' });
+    }
+  }
 
   if (layoutPrefs && typeof layoutPrefs === 'object') {
     try {
@@ -144,34 +125,9 @@ router.patch('/user-preferences', verifyToken, (req, res) => {
   }
 });
 
-router.get('/', verifyToken, async (req, res) => {
-  const isOwner = req.user?.role === 'owner';
-  let rows = db.prepare('SELECT * FROM services ORDER BY display_order ASC').all();
-  if (!isOwner) {
-    rows = rows.filter(s => {
-      if (s.is_private === 1) return false;
-      const title = (s.title || '').toLowerCase();
-      const cat = (s.category || '').toLowerCase();
-      return (
-        title.includes('jellyfin') ||
-        title.includes('jellyseerr') ||
-        title.includes('nextcloud') ||
-        title.includes('nas') ||
-        cat === 'media' ||
-        cat === 'request' ||
-        cat === 'requests' ||
-        cat === 'nas'
-      );
-    });
-  }
-
-  const withStatus = await Promise.all(rows.map(async s => ({
-    ...s,
-    is_private: s.is_private === 1,
-    requires_vpn: s.requires_vpn === 1,
-    status: await checkStatus(s.url),
-  })));
-  res.json(withStatus);
+router.get('/', verifyToken, (req, res) => {
+  const rows = db.prepare('SELECT * FROM services ORDER BY display_order ASC').all();
+  res.json(visibleRows(rows, req.user).map(withHealth));
 });
 
 // Every mutation below is owner-only. A plain user editing or deleting service
