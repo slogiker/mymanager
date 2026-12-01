@@ -225,7 +225,17 @@ export interface SystemStats {
   uptime: string;
 }
 
+export interface PowerWatchTelemetry {
+  online: boolean; stale: boolean; ageSeconds: number | null;
+  wattsNow: number | null; wattsLast: number | null;
+  powerSource: string | null; powerScope: string | null; measuredShare: number | null;
+  partial: boolean; estimated: boolean; wattsMeasured: number | null; wattsAssumed: number | null;
+  kwhToday: number | null; kwhMonth: number | null; rxMbps: number | null; txMbps: number | null;
+  cpuBusyPct: number | null; hostUptimeSeconds: number | null; lastSample: string | number | null;
+}
+
 export interface ServerNode {
+  powerwatch?: PowerWatchTelemetry;
   id: string;
   name: string;
   ip: string;
